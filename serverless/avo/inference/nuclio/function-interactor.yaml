@@ -1,0 +1,62 @@
+metadata:
+  name: avo-infer-interactor
+  namespace: cvat
+  annotations:
+    name: AVO Line Interactor
+    type: interactor
+    # spec is required by CVAT but unused for an interactor (no label mapping);
+    # the single selectable class is fixed by INTERACT_CLASS env (default "line").
+    spec: '[]'
+    # CVAT requires interactor version >= 2 (MIN_SUPPORTED_INTERACTOR_VERSION)
+    # or the Interact button is disabled. SAM2 uses version 2.
+    version: 2
+    min_pos_points: 1
+    min_neg_points: 0
+    startswith_box_optional: false
+    help_message: Click on a field line to select it. Runs the AVO seg model and returns the line polygon containing the click.
+spec:
+  description: AVO line interactor — click-selects a detected field line (GPU)
+  runtime: 'python:3.10'
+  handler: main:handler
+  eventTimeout: 30s
+  env:
+    - name: MODEL_PATH
+      value: /opt/nuclio/best.pt
+    - name: TASK_TYPE
+      value: seg
+    - name: CONFIDENCE_THRESHOLD
+      value: '0.25'
+    # The class the interactor selects on click. Must match a name in the
+    # checkpoint's class list (default "line").
+    - name: INTERACT_CLASS
+      value: line
+    # The prebuilt baseImage has rfdetr/ultralytics/torch in
+    # /usr/local/lib/python3.10/dist-packages, but the nuclio python wrapper
+    # runs with a sys.path that doesn't include it → ModuleNotFoundError.
+    - name: PYTHONPATH
+      value: /usr/local/lib/python3.10/dist-packages:/opt/nuclio
+  build:
+    image: avo.infer.gpu
+    baseImage: avo.infer.gpu:latest
+    directives:
+      preCopy:
+        - kind: USER
+          value: root
+        - kind: RUN
+          value: ln -sf /usr/bin/python3 /usr/bin/python
+  triggers:
+    myHttpTrigger:
+      numWorkers: 1
+      kind: 'http'
+      workerAvailabilityTimeoutMilliseconds: 10000
+      attributes:
+        maxRequestBodySize: 33554432
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+  platform:
+    attributes:
+      restartPolicy:
+        name: always
+        maximumRetryCount: 3
+      mountMode: volume

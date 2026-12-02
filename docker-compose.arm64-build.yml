@@ -1,0 +1,11 @@
+services:
+  # Build server natively on this ARM64 host and tag it with ${CVAT_VERSION}
+  cvat_server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cvat/server:${CVAT_VERSION:-local-arm64}
+
+  # Ensure UI builds natively (compose already has build, this pins the tag)
+  cvat_ui:
+    image: cvat/ui:${CVAT_VERSION:-local-arm64}

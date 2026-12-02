@@ -18,47 +18,65 @@ def init_context(context):
 
 def handler(context, event):
     try:
-        context.logger.info("✅ call handler 시작")
+        context.logger.info("✅ SAM2 handler started")
         data = event.body
-        context.logger.info("📦 request body 가져옴")
 
+        # Decode image
         buf = io.BytesIO(base64.b64decode(data["image"]))
-        image = Image.open(buf)
-        image = image.convert("RGB")
-        context.logger.info(f"🖼️ 이미지 변환 완료. size: {image.size}")
+        image = Image.open(buf).convert("RGB")
+        context.logger.info(f"🖼️ Image decoded: {image.size}")
 
-        high_res_feats_0, high_res_feats_1, image_embed, image_ = context.user_data.model.handle(image)
-        context.logger.info("📊 모델 인퍼런스 완료")
+        # Set image (encode and cache features)
+        context.user_data.model.set_image(image)
+        context.logger.info("🧠 Image encoded")
 
-        def process_features(features):
-            if features.is_cuda:
-                features = features.cpu()
-            features_array = np.ascontiguousarray(features.numpy())
-            encoded_features = base64.b64encode(features_array).decode()
-            return encoded_features
+        # Get points from request
+        pos_points = data.get("pos_points", [])
+        neg_points = data.get("neg_points", [])
+        context.logger.info(f"📍 Points: {len(pos_points)} positive, {len(neg_points)} negative")
+        context.logger.info(f"📍 Pos points coords: {pos_points}")
+        context.logger.info(f"📍 Neg points coords: {neg_points}")
 
-        encoded_feat_0 = process_features(high_res_feats_0)
-        encoded_feat_1 = process_features(high_res_feats_1)
-        encoded_image_embed = process_features(image_embed)
-        context.logger.info("🧠 인코딩 완료")
+        # Predict mask
+        mask, score = context.user_data.model.predict(pos_points, neg_points)
 
-        response = context.Response(
-            body=json.dumps({
-                'high_res_feats_0': encoded_feat_0,
-                'high_res_feats_1': encoded_feat_1,
-                'image_embed': encoded_image_embed
-            }),
+        if mask is None:
+            context.logger.warn("⚠️ No points provided, returning empty mask")
+            return context.Response(
+                body=json.dumps({
+                    'mask': [],
+                    'points': [],
+                    'bounds': []
+                }),
+                headers={},
+                content_type='application/json',
+                status_code=200
+            )
+
+        context.logger.info(f"🎯 Mask predicted: shape={mask.shape}, score={score:.3f}")
+
+        # Convert mask to list (JSON serializable)
+        mask_list = mask.astype(np.uint8).tolist()
+
+        # Return CVAT-compatible response (just mask, no bounds like other interactors)
+        response_data = {
+            'mask': mask_list
+        }
+
+        context.logger.info("✅ Response ready")
+        return context.Response(
+            body=json.dumps(response_data),
             headers={},
             content_type='application/json',
             status_code=200
         )
-        context.logger.info("✅ 응답 반환 성공")
-        return response
 
     except Exception as e:
-        context.logger.error(f"❌ 에러 발생: {str(e)}", exc_info=True)
+        import traceback
+        error_msg = f"❌ Error: {str(e)}\n{traceback.format_exc()}"
+        context.logger.error(error_msg)
         return context.Response(
-            body=json.dumps({'error': 'Internal server error'}),
+            body=json.dumps({'error': str(e)}),
             headers={},
             content_type='application/json',
             status_code=500

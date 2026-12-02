@@ -1,0 +1,53 @@
+metadata:
+  name: avo-infer
+  namespace: cvat
+  annotations:
+    name: AVO Inference
+    type: detector
+    # AVO models have dynamic classes loaded from the .pt at init; this spec is
+    # unused (CVAT UI integration only) and kept empty.
+    spec: '[]'
+spec:
+  description: AVO-trained ultralytics YOLO single-image inference (CPU)
+  runtime: 'python:3.10'
+  handler: main:handler
+  eventTimeout: 30s
+  env:
+    - name: MODEL_PATH
+      value: /opt/nuclio/best.pt
+    - name: TASK_TYPE
+      value: det
+    - name: CONFIDENCE_THRESHOLD
+      value: '0.25'
+    # The prebuilt baseImage (avo.infer.ultralytics) has ultralytics/torch in
+    # /usr/local/lib/python3.10/dist-packages, but the nuclio python wrapper
+    # runs with a sys.path that doesn't include it → ModuleNotFoundError.
+    # Add it explicitly so the wrapper's python sees the deps.
+    - name: PYTHONPATH
+      value: /usr/local/lib/python3.10/dist-packages:/opt/nuclio
+  build:
+    image: avo.infer.ultralytics
+    # Use the already-built image as the base so the build is a no-op (deps
+    # are already installed). Building from ubuntu:22.04 re-downloads torch
+    # (~2GB) every time and times out — and a `docker builder prune` wipes the
+    # layer cache, so the prebuilt-image base is the prune-safe path.
+    baseImage: avo.infer.ultralytics:latest
+    directives:
+      preCopy:
+        - kind: USER
+          value: root
+        - kind: RUN
+          value: ln -sf /usr/bin/python3 /usr/bin/python
+  triggers:
+    myHttpTrigger:
+      numWorkers: 2
+      kind: 'http'
+      workerAvailabilityTimeoutMilliseconds: 10000
+      attributes:
+        maxRequestBodySize: 33554432
+  platform:
+    attributes:
+      restartPolicy:
+        name: always
+        maximumRetryCount: 3
+      mountMode: volume

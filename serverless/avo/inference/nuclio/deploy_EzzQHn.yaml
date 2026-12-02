@@ -1,0 +1,50 @@
+metadata:
+  name: avo-infer
+  namespace: cvat
+  annotations:
+    name: "AVO rfdetr-seg 260624"
+    type: detector
+    spec: [{"id": 0, "name": "objects", "type": "polygon"}, {"id": 1, "name": "alice", "type": "polygon"}, {"id": 2, "name": "ball", "type": "polygon"}, {"id": 3, "name": "cpoint", "type": "polygon"}, {"id": 4, "name": "goal", "type": "polygon"}, {"id": 5, "name": "goalpost", "type": "polygon"}, {"id": 6, "name": "line", "type": "polygon"}, {"id": 7, "name": "lpoint", "type": "polygon"}, {"id": 8, "name": "person", "type": "polygon"}, {"id": 9, "name": "ppoint", "type": "polygon"}, {"id": 10, "name": "robot", "type": "polygon"}, {"id": 11, "name": "tpoint", "type": "polygon"}]
+spec:
+  description: AVO-trained ultralytics YOLO + RF-DETR single-image inference (GPU)
+  runtime: 'python:3.10'
+  handler: main:handler
+  eventTimeout: 30s
+  env:
+    - name: MODEL_PATH
+      value: /opt/nuclio/best.pt
+    - name: TASK_TYPE
+      value: det
+    - name: CONFIDENCE_THRESHOLD
+      value: '0.25'
+  build:
+    image: avo.infer.gpu
+    baseImage: nvidia/cuda:12.6.3-cudnn-runtime-ubuntu22.04
+    directives:
+      preCopy:
+        - kind: USER
+          value: root
+        - kind: ENV
+          value: DEBIAN_FRONTEND=noninteractive
+        - kind: RUN
+          value: apt-get update && apt-get install --no-install-recommends -y python3-pip libxcb1 libgl1 libglib2.0-0
+        - kind: RUN
+          value: pip install --no-cache-dir ultralytics opencv-python-headless pillow pyyaml supervision rfdetr
+        - kind: RUN
+          value: ln -s /usr/bin/python3 /usr/bin/python
+  triggers:
+    myHttpTrigger:
+      numWorkers: 1
+      kind: 'http'
+      workerAvailabilityTimeoutMilliseconds: 10000
+      attributes:
+        maxRequestBodySize: 33554432
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+  platform:
+    attributes:
+      restartPolicy:
+        name: always
+        maximumRetryCount: 3
+      mountMode: volume

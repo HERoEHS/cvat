@@ -1,0 +1,3 @@
+services:
+  nuclio:
+    image: local/nuclio-dashboard:arm64

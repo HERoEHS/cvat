@@ -43,9 +43,11 @@ spec:
       # install basic deps
         - kind: RUN
           value: apt-get update && apt-get -y install curl git python3 python3-pip ffmpeg libsm6 libxext6
-      # install sam2 deps
+      # install sam2 deps (PyTorch 2.8.0 with CUDA 12.9 for GB10 GPU support)
         - kind: RUN
-          value: pip3 install torch torchvision torchaudio pycocotools matplotlib onnxruntime onnx
+          value: pip3 install torch==2.8.0 torchvision torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/test/cu129
+        - kind: RUN
+          value: pip3 install pycocotools matplotlib onnxruntime onnx
       # install sam2 code
         - kind: RUN
           value: pip install git+https://github.com/facebookresearch/sam2.git@c2ec8e14a185632b0a5d8b161928ceb50197eddc

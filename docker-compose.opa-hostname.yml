@@ -1,0 +1,4 @@
+services:
+  cvat_opa:
+    image: openpolicyagent/opa:0.63.0-static
+    hostname: opa

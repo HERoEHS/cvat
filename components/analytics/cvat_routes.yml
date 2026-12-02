@@ -1,0 +1,27 @@
+# AVO: static (file-provider) traefik routes for CVAT.
+# The docker provider is broken on this host (traefik can't negotiate the Docker
+# 29 API → it discovers no containers, 404s everything). These file-provider
+# routers don't need the docker API, so CVAT is reachable regardless. They also
+# carry NO Host() rule, so CVAT works on ANY IP the host is reached by (the
+# dynamic LAN/Tailscale IP problem) — routing is purely by path.
+http:
+  routers:
+    avo-cvat-api:
+      rule: "PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`) || PathPrefix(`/django-rq`) || PathPrefix(`/opencv`) || PathPrefix(`/profiler`)"
+      entryPoints: ["web"]
+      service: avo-cvat-api
+      priority: 1000
+    avo-cvat-ui:
+      rule: "PathPrefix(`/`)"
+      entryPoints: ["web"]
+      service: avo-cvat-ui
+      priority: 1
+  services:
+    avo-cvat-api:
+      loadBalancer:
+        servers:
+          - url: "http://cvat_server:8080"
+    avo-cvat-ui:
+      loadBalancer:
+        servers:
+          - url: "http://cvat_ui:80"

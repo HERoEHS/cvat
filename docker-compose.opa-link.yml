@@ -1,0 +1,4 @@
+services:
+  cvat_server:
+    links:
+      - cvat_opa:opa

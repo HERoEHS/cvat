@@ -123,6 +123,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       CVAT_REDIS_INMEM_PASSWORD: ''
@@ -140,6 +142,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 2
@@ -156,6 +160,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: [*backend-env, *clickhouse-env]
       NUMPROCS: 2
@@ -172,6 +178,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 1
@@ -188,6 +196,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 1
@@ -204,6 +214,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 1
@@ -220,6 +232,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 2
@@ -236,6 +250,8 @@ services:
     image: cvat/server:${CVAT_VERSION:-dev}
     restart: always
     depends_on: *backend-deps
+    env_file:
+      - .env
     environment:
       <<: *backend-env
       NUMPROCS: 1
@@ -271,7 +287,11 @@ services:
       - cvat
 
   traefik:
-    image: traefik:v3.3
+    # Bumped v3.3 → v3.5 (AVO): v3.3's bundled docker SDK negotiates API 1.24,
+    # which the host daemon (v29, minAPI 1.44) rejects → traefik loaded no routers
+    # → 404 everywhere. v3.5's SDK negotiates ≥1.44. (DOCKER_API_VERSION env below
+    # is ignored by traefik's API-version negotiation, hence the image bump.)
+    image: traefik:v3.5
     container_name: traefik
     restart: always
     ports:
@@ -280,6 +300,11 @@ services:
     env_file:
       - .env
     environment:
+      # FIX (AVO): the host docker daemon (v29.x) dropped legacy API versions;
+      # traefik v3.3's docker client negotiated 1.24 and got rejected ("client
+      # version 1.24 is too old, minimum 1.44"), so it loaded ZERO routers and
+      # 404'd every request. Pin the docker client API to a supported version.
+      DOCKER_API_VERSION: "1.44"
       CVAT_HOST: ${CVAT_HOST:-localhost}
       DJANGO_LOG_VIEWER_HOST: grafana
       DJANGO_LOG_VIEWER_PORT: 3000
@@ -301,7 +326,10 @@ services:
       TRAEFIK_LOG_FORMAT: json
       TRAEFIK_ENTRYPOINTS_web_ADDRESS: :8080
       TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
-      TRAEFIK_PROVIDERS_DOCKER_NETWORK: cvat
+      # FIX (AVO): the real docker network is cvat_cvat (compose project prefix),
+      # not `cvat` — with the wrong name traefik matches router Hosts but can't
+      # reach the backends → 404 on every path. Upstream CVAT uses cvat_cvat.
+      TRAEFIK_PROVIDERS_DOCKER_NETWORK: cvat_cvat
       TRAEFIK_PROVIDERS_FILE_DIRECTORY: /etc/traefik/rules
       TRAEFIK_ENTRYPOINTS_web_FORWARDEDHEADERS_INSECURE: true
     # Uncomment to get Traefik dashboard
@@ -315,6 +343,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./components/analytics/grafana_conf.yml:/etc/traefik/rules/grafana_conf.yml:ro
+      # AVO: static routes that bypass the broken docker provider (see file).
+      - ./components/analytics/cvat_routes.yml:/etc/traefik/rules/cvat_routes.yml:ro
     networks:
       - cvat
     logging:
